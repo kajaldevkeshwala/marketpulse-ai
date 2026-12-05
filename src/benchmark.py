@@ -1,0 +1,25 @@
+"""Benchmark selection and benchmark-adjusted return calculations."""
+from __future__ import annotations
+import pandas as pd
+from src.stock_data import fetch_historical_prices
+
+def benchmark_for(ticker: str) -> tuple[str, str]:
+    """Use NIFTY 50 for NSE symbols, S&P 500 otherwise (transparent proxy)."""
+    return ("^NSEI", "NIFTY 50") if ticker.upper().endswith(".NS") else ("^GSPC", "S&P 500")
+
+def fetch_benchmark(ticker: str, years: int = 5) -> tuple[pd.DataFrame, str, str | None]:
+    symbol,name=benchmark_for(ticker)
+    data,error=fetch_historical_prices(symbol,years)
+    return data,name,error
+
+def benchmark_adjusted_returns(stock: pd.DataFrame, benchmark: pd.DataFrame) -> pd.DataFrame:
+    """Align close-to-close percent returns and calculate AR/CAR in percent units."""
+    empty=pd.DataFrame(columns=["Date","stock_return_pct","benchmark_return_pct","abnormal_return_pct","cumulative_abnormal_return_pct"])
+    if stock is None or benchmark is None or stock.empty or benchmark.empty: return empty
+    left=stock[["Date","Close"]].copy(); right=benchmark[["Date","Close"]].copy()
+    left["Date"]=pd.to_datetime(left.Date).dt.normalize(); right["Date"]=pd.to_datetime(right.Date).dt.normalize()
+    left["stock_return_pct"]=left.Close.pct_change()*100; right["benchmark_return_pct"]=right.Close.pct_change()*100
+    result=left[["Date","stock_return_pct"]].merge(right[["Date","benchmark_return_pct"]],on="Date",how="inner").dropna()
+    result["abnormal_return_pct"]=result.stock_return_pct-result.benchmark_return_pct
+    result["cumulative_abnormal_return_pct"]=result.abnormal_return_pct.cumsum()
+    return result
