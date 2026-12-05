@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 import requests
 import yfinance as yf
-from src.database import cached_articles, store_articles, cache_is_fresh, mark_request_complete
+from src.database import cached_articles, store_articles, cache_is_fresh, all_requests_fresh, mark_request_complete
 
 
 def get_company_name(ticker: str) -> str:
@@ -117,7 +117,15 @@ def fetch_historical_news(ticker: str, start: pd.Timestamp, end: pd.Timestamp, c
     The cache avoids repeating windows once results have been collected.
     """
     cached=cached_articles(ticker,start,end)
-    if not cached.empty: return cached,None
+    windows=[]; cursor=start
+    while cursor < end:
+        window_end=min(cursor+pd.DateOffset(months=3),end)
+        windows.append(f"historical:{ticker}:{cursor:%Y%m%d}:{window_end:%Y%m%d}")
+        cursor=window_end
+    # A partial cache is not complete: only return stored rows when every
+    # quarterly provider window has a successful cache record.
+    if all_requests_fresh(windows): return cached,None
+    cursor=start
     company=company or get_company_name(ticker); rows=[]; cursor=start
     # Quarterly requests are deliberately rate-conscious; stop after 20 windows (five years).
     while cursor < end:

@@ -80,7 +80,9 @@ def sentiment_lag_analysis(daily_sentiment: pd.DataFrame, prices: pd.DataFrame, 
     for horizon in horizons:
         observations=[]
         for _,obs in daily_sentiment.iterrows():
-            date=pd.Timestamp(obs.date).normalize(); eligible=sessions[sessions.Date > date]
+            date=pd.Timestamp(obs.date).normalize()
+            inclusive=bool(obs.get("match_on_or_after", False))
+            eligible=sessions[sessions.Date >= date] if inclusive else sessions[sessions.Date > date]
             if len(eligible) >= horizon:
                 target=eligible.iloc[horizon-1]; observations.append({"daily_sentiment":obs.daily_sentiment,"return_pct":target.return_pct,"abnormal_return_pct":target.get("abnormal_return_pct")})
         sample=pd.DataFrame(observations); stats=correlations(sample.rename(columns={"return_pct":"next_day_return_pct"})) if not sample.empty else correlations(pd.DataFrame())

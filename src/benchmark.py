@@ -4,8 +4,12 @@ import pandas as pd
 from src.stock_data import fetch_historical_prices
 
 def benchmark_for(ticker: str) -> tuple[str, str]:
-    """Use NIFTY 50 for NSE symbols, S&P 500 otherwise (transparent proxy)."""
-    return ("^NSEI", "NIFTY 50") if ticker.upper().endswith(".NS") else ("^GSPC", "S&P 500")
+    """Select a regional index where known; otherwise disclose an S&P 500 proxy."""
+    suffixes={".NS":("^NSEI","NIFTY 50"),".L":("^FTSE","FTSE 100"),".T":("^N225","Nikkei 225"),".HK":("^HSI","Hang Seng Index"),".TO":("^GSPTSE","S&P/TSX Composite"),".AX":("^AXJO","S&P/ASX 200")}
+    symbol=ticker.upper()
+    for suffix,result in suffixes.items():
+        if symbol.endswith(suffix): return result
+    return ("^GSPC", "S&P 500 (fallback proxy)")
 
 def fetch_benchmark(ticker: str, years: int = 5) -> tuple[pd.DataFrame, str, str | None]:
     symbol,name=benchmark_for(ticker)

@@ -25,12 +25,6 @@ def connection(path: Path | None = None) -> sqlite3.Connection:
      FOREIGN KEY(article_key) REFERENCES articles(article_key)
 );
 
-CREATE TABLE IF NOT EXISTS news_search_cache (
-     ticker TEXT,
-     search_key TEXT,
-     completed_at TEXT DEFAULT CURRENT_TIMESTAMP,
-     PRIMARY KEY (ticker, search_key)
-);
     CREATE TABLE IF NOT EXISTS request_cache (
      cache_key TEXT PRIMARY KEY, completed_at TEXT DEFAULT CURRENT_TIMESTAMP,
      expires_at TEXT NOT NULL, succeeded INTEGER NOT NULL, result_count INTEGER NOT NULL DEFAULT 0
@@ -50,6 +44,10 @@ def mark_request_complete(cache_key: str, result_count: int, ttl_minutes: int) -
     """Record only a completed, successful provider response (including empty results)."""
     with connection() as conn:
         conn.execute("INSERT OR REPLACE INTO request_cache(cache_key,expires_at,succeeded,result_count) VALUES (?,datetime('now', ?),1,?)",(cache_key,f'+{ttl_minutes} minutes',result_count))
+
+def all_requests_fresh(cache_keys: list[str]) -> bool:
+    """Return true only when every requested provider window is cached successfully."""
+    return bool(cache_keys) and all(cache_is_fresh(key) for key in cache_keys)
 
 def article_key(url: str, headline: str) -> str:
     return hashlib.sha256((url.strip().lower() or headline.strip().lower()).encode()).hexdigest()
@@ -100,33 +98,4 @@ def news_coverage(ticker: str) -> dict:
         summary=conn.execute("SELECT COUNT(*), MIN(published_at), MAX(published_at) FROM articles WHERE ticker=?",(ticker,)).fetchone()
         years=conn.execute("SELECT substr(published_at,1,4), COUNT(*) FROM articles WHERE ticker=? GROUP BY 1 ORDER BY 1",(ticker,)).fetchall()
     return {"total":summary[0],"earliest":summary[1],"latest":summary[2],"by_year":dict(years)}
-
-def news_search_completed(ticker: str, search_key: str, max_age_minutes: int = 30) -> bool:
-    with connection() as conn:
-        row = conn.execute(
-            """
-            SELECT completed_at
-            FROM news_search_cache
-            WHERE ticker = ? AND search_key = ?
-            """,
-            (ticker, search_key),
-        ).fetchone()
-
-    if not row:
-        return False
-
-    age = pd.Timestamp.now() - pd.Timestamp(row[0])
-    return age.total_seconds() < max_age_minutes * 60
-
-
-def mark_news_search_completed(ticker: str, search_key: str) -> None:
-    with connection() as conn:
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO news_search_cache
-            (ticker, search_key, completed_at)
-            VALUES (?, ?, CURRENT_TIMESTAMP)
-            """,
-            (ticker, search_key),
-        )
 

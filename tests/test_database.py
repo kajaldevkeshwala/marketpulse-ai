@@ -28,3 +28,12 @@ def test_request_cache_only_tracks_successful_completed_work(tmp_path):
         database.mark_request_complete("rss:test",0,10)
         assert database.cache_is_fresh("rss:test")
     finally: database.DB_PATH=old
+
+def test_partial_window_cache_is_not_complete(tmp_path):
+    old=database.DB_PATH; database.DB_PATH=tmp_path / "partial.sqlite3"
+    try:
+        database.mark_request_complete("historical:AAPL:20240101:20240401", 2, 60)
+        assert not database.all_requests_fresh(["historical:AAPL:20240101:20240401", "historical:AAPL:20240401:20240701"])
+        database.mark_request_complete("historical:AAPL:20240401:20240701", 0, 60)
+        assert database.all_requests_fresh(["historical:AAPL:20240101:20240401", "historical:AAPL:20240401:20240701"])
+    finally: database.DB_PATH=old
