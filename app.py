@@ -353,18 +353,21 @@ def load_news(ticker, company_name):
     return fetch_news(ticker, company=company_name)
 
 
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_company_profile(ticker):
-    """Retrieve company identity dynamically from Yahoo Finance."""
+    """Retrieve company identity dynamically with robust fallbacks."""
     try:
-        info = yf.Ticker(ticker).get_info()
+        info = yf.Ticker(ticker).get_info() or {}
 
         return {
             "name": info.get("longName") or info.get("shortName") or ticker,
             "website": info.get("website") or "",
-            "exchange": info.get("exchange") or "",
+            "exchange": info.get("fullExchangeName") or info.get("exchange") or "",
             "currency": info.get("currency") or "",
             "symbol": info.get("symbol") or ticker,
+            "country": info.get("country") or "",
+            "logo_url": info.get("logo_url") or "",
         }
 
     except Exception:
@@ -374,38 +377,47 @@ def get_company_profile(ticker):
             "exchange": "",
             "currency": "",
             "symbol": ticker,
+            "country": "",
+            "logo_url": "",
         }
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
-def load_company_logo(website):
-    """Retrieve a website favicon as a company-logo fallback."""
-    if not website:
-        return None
+def load_company_logo(website, ticker="", logo_url=""):
+    """Retrieve company logo with multiple favicon fallbacks."""
+    candidates = []
 
-    try:
+    if logo_url:
+        candidates.append(logo_url)
+
+    if website:
         domain = urlparse(
             website if website.startswith("http") else f"https://{website}"
         ).netloc
 
-        if not domain:
-            return None
+        if domain:
+            candidates.extend([
+                f"https://www.google.com/s2/favicons?domain={domain}&sz=128",
+                f"https://icons.duckduckgo.com/ip3/{domain}.ico",
+            ])
 
-        logo_url = f"https://www.google.com/s2/favicons?domain={domain}&sz=128"
+    for url in candidates:
+        try:
+            response = requests.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=8,
+            )
 
-        response = requests.get(
-            logo_url,
-            headers={"User-Agent": "Mozilla/5.0"},
-            timeout=8,
-        )
-        response.raise_for_status()
+            if (
+                response.ok
+                and response.headers.get("Content-Type", "").startswith("image/")
+                and len(response.content) >= 256
+            ):
+                return response.content
 
-        # Reject empty/tiny responses (often generic tracking or broken favicons).
-        if response.headers.get("Content-Type", "").startswith("image/") and len(response.content) >= 256:
-            return response.content
-
-    except Exception:
-        return None
+        except Exception:
+            continue
 
     return None
 
