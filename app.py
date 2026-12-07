@@ -1103,8 +1103,129 @@ if coverage["by_year"]:
     st.plotly_chart(coverage_chart, use_container_width=True, config={"displayModeBar": False})
 st.caption(f"Requested research period: {period_label}. Actual RSS coverage: {display_date(coverage['earliest']) if coverage['earliest'] else 'no collected articles'} to {display_date(coverage['latest']) if coverage['latest'] else 'no collected articles'}. Google News RSS does not guarantee complete historical coverage.")
 
+
 st.markdown('<div class="gold-line"></div>', unsafe_allow_html=True)
-st.markdown('<div class="eyebrow">06 / BENCHMARK ANALYSIS</div>', unsafe_allow_html=True)
+st.markdown(
+    '<div class="eyebrow">06 / BENCHMARK ANALYSIS</div>',
+    unsafe_allow_html=True
+)
+st.subheader("Company vs Market Benchmark")
+
+st.caption(
+    f"Benchmark: {benchmark_name}. "
+    "Both series are rebased to 100 at the beginning of the "
+    "common observation period."
+)
+
+if not benchmark_returns.empty:
+    comparison = benchmark_returns.copy()
+
+    comparison["Company Performance"] = (
+        100 * (
+            1 + comparison["stock_return_pct"] / 100
+        )
+    )
+
+    comparison["Benchmark Performance"] = (
+        100 * (
+            1 + comparison["benchmark_return_pct"] / 100
+        )
+    )
+
+    comparison["Company Performance"] = (
+        comparison["Company Performance"].cumprod()
+    )
+
+    comparison["Benchmark Performance"] = (
+        comparison["Benchmark Performance"].cumprod()
+    )
+
+    comparison_chart = go.Figure()
+
+    comparison_chart.add_trace(
+        go.Scatter(
+            x=comparison["Date"],
+            y=comparison["Company Performance"],
+            name=ticker,
+            mode="lines",
+            line=dict(color="#D6B878", width=2.5),
+        )
+    )
+
+    comparison_chart.add_trace(
+        go.Scatter(
+            x=comparison["Date"],
+            y=comparison["Benchmark Performance"],
+            name=benchmark_name,
+            mode="lines",
+            line=dict(color="#8BA8D8", width=2),
+        )
+    )
+
+    make_chart_layout(comparison_chart, 340)
+
+    comparison_chart.update_layout(
+        yaxis_title="Indexed performance (Base = 100)",
+        legend=dict(
+            orientation="h",
+            y=1.12,
+            x=0,
+        ),
+        hovermode="x unified",
+    )
+
+    st.plotly_chart(
+        comparison_chart,
+        use_container_width=True,
+        config={"displayModeBar": False},
+    )
+
+    st.markdown("**Cumulative Abnormal Return (CAR)**")
+
+    car_chart = go.Figure()
+
+    car_chart.add_trace(
+        go.Scatter(
+            x=benchmark_returns["Date"],
+            y=benchmark_returns["cumulative_abnormal_return_pct"],
+            name="CAR",
+            line=dict(color="#D6B878", width=2),
+            fill="tozeroy",
+            fillcolor="rgba(214,184,120,0.07)",
+        )
+    )
+
+    make_chart_layout(car_chart, 260)
+    car_chart.update_layout(yaxis_title="CAR (%)")
+
+    st.plotly_chart(
+        car_chart,
+        use_container_width=True,
+        config={"displayModeBar": False},
+    )
+
+    company_return = (
+        comparison["Company Performance"].iloc[-1] - 100
+    )
+
+    benchmark_return = (
+        comparison["Benchmark Performance"].iloc[-1] - 100
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("COMPANY RETURN", f"{company_return:+.2f}%")
+    col2.metric("BENCHMARK RETURN", f"{benchmark_return:+.2f}%")
+    col3.metric(
+        "EXCESS RETURN",
+        f"{company_return - benchmark_return:+.2f}%"
+    )
+
+else:
+    st.info(
+        "Benchmark comparison is unavailable for the selected data range."
+    )
+
 st.caption(f"Benchmark: {benchmark_name}. Abnormal return = stock daily return − benchmark daily return; this is a simple benchmark-adjusted measure, not an asset-pricing model.")
 if not benchmark_returns.empty:
     benchmark_chart=go.Figure()
