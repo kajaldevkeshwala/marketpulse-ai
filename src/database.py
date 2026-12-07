@@ -88,10 +88,40 @@ def store_articles(ticker: str, news: pd.DataFrame, provider="Google News RSS") 
     with connection() as conn:
         before=conn.total_changes; rows[["article_key","ticker","headline","source","published_at","url","source_provider"]].to_sql("_articles",conn,index=False,if_exists="replace"); conn.execute("INSERT OR IGNORE INTO articles(article_key,ticker,headline,source,published_at,url,source_provider) SELECT article_key,ticker,headline,source,published_at,url,source_provider FROM _articles"); return conn.total_changes-before
 
+
+def _utc_iso(value: pd.Timestamp) -> str:
+    timestamp = pd.Timestamp(value)
+
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.tz_localize("UTC")
+    else:
+        timestamp = timestamp.tz_convert("UTC")
+
+    return timestamp.isoformat()
+
+
 def cached_articles(ticker: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
-    with connection() as conn: data=pd.read_sql_query("SELECT headline,source,published_at,url FROM articles WHERE ticker=? AND published_at BETWEEN ? AND ? ORDER BY published_at DESC",conn,params=(ticker,start.tz_localize('UTC').isoformat(),end.tz_localize('UTC').isoformat()))
-    if not data.empty: data["published_at"]=pd.to_datetime(data["published_at"],utc=True)
+    start_utc = _utc_iso(start)
+    end_utc = _utc_iso(end)
+
+    with connection() as conn:
+        data = pd.read_sql_query(
+            """
+            SELECT headline, source, published_at, url
+            FROM articles
+            WHERE ticker = ?
+            AND published_at BETWEEN ? AND ?
+            ORDER BY published_at DESC
+            """,
+            conn,
+            params=(ticker, start_utc, end_utc),
+        )
+
+    if not data.empty:
+        data["published_at"] = pd.to_datetime(data["published_at"], utc=True)
+
     return data
+
 
 def news_coverage(ticker: str) -> dict:
     with connection() as conn:
