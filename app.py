@@ -565,7 +565,11 @@ company_name = profile["name"]
 currency = profile["currency"]
 exchange = profile["exchange"]
 
-logo = load_company_logo(profile["website"])
+logo = load_company_logo(
+    profile["website"],
+    ticker,
+    profile.get("logo_url", "")
+)
 
 # ==========================================================
 # LOAD MARKET DATA
